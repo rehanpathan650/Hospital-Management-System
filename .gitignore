@@ -15,3 +15,7 @@ secrets/
 
 # Local tool settings
 .claude/
+
+# Kept locally, not published: old prototype and design screenshots (some show retired demo passwords)
+_archive/
+docs/screenshots/

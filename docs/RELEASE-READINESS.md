@@ -15,7 +15,7 @@ the release rehearsal and restore test (`DEPLOYMENT.md` §6), and EXPLAIN measur
 | --- | --- | --- | --- |
 | V2.2 Brute force | DB-backed throttle per account (5) and per IP (20) / 15 min; shared by all instances | test "throttle locks after 5 concurrent failures" | ✔ |
 | V2.2 / V3 Account enumeration | Same message and bcrypt work for unknown and wrong-password logins | timing test | ✔ |
-| V2.1 Password storage | bcrypt (cost 10) | code review | ✔ |
+| V2.1 Password storage | bcrypt (cost 12) | code review | ✔ |
 | V2.5 Recovery | Admin-assisted reset only; no self-service recovery or MFA | — | ✖ **blocker 4** |
 | V3.2–3.3 Session lifetime | Opaque 256-bit token, SHA-256 hashed at rest; idle 12 h and absolute 1 day (configurable); expired sessions rejected | code + config | ✔ |
 | V3.3 Revocation | Logout deletes the session; password change and deactivation revoke all sessions | browser (logout) + code | ✔ |
