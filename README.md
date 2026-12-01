@@ -108,7 +108,7 @@ The waiting-room display for each hospital is public at `/h/<hospital>/display` 
   - reduced-motion: `MotionConfig reducedMotion="user"` plus zero-duration presets, so nothing moves and state changes are immediate
 - **Stable live queue:** auto-refresh every 20 s, but updates that arrive while staff are reading/interacting (pointer, keys or scroll in the last 6 s) are held behind an "N updates · Show" control and applied once the list is idle (never held more than 30 s). The user's own confirmed actions and "Refresh now" apply at once.
 - No GSAP: there is no public marketing homepage. The only public page is the token-only waiting-room display.
-- Before/after captures: `docs/screenshots/` (`before-*` / `after-*`, OPD queue and drawer, desktop and mobile).
+- Design before/after captures live in `docs/screenshots/` on the development machine only (not published).
 
 ## Safety guarantees (enforced in PostgreSQL)
 
@@ -125,5 +125,5 @@ Capabilities are defined in `src/lib/permissions.ts` and enforced on the server 
 
 ## Project notes
 
-- `_archive/hotel-prototype/` holds an unrelated hotel prototype started earlier in this folder. It's excluded from the build and can be deleted.
+- `_archive/` (local only, not published) holds an unrelated earlier prototype and can be deleted.
 - `prisma/migrations/*_clinical_safeguards` holds the hand-written constraints and triggers.
