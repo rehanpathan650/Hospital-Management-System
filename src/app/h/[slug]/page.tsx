@@ -3,7 +3,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { homeFor } from "@/lib/permissions";
 import { prisma } from "@/lib/db";
 import { tenant } from "@/lib/tenant";
-import { hospitalBySlug } from "@/lib/hospitals";
+import { hospitalBySlug, PRODUCT } from "@/lib/hospitals";
 import { LOGIN_BLUR } from "@/app/login/blur";
 import { LoginScreen } from "@/app/login/login-screen";
 
@@ -20,5 +20,5 @@ export default async function HospitalSignIn({ params }: { params: Promise<{ slu
   const user = await getCurrentUser();
   if (user) redirect(user.mustChangePassword ? "/change-password" : homeFor(user.role));
   const settings = await tenant.run(hospital.id, () => prisma.facilitySettings.findFirst({ select: { name: true, address: true } }));
-  return <LoginScreen facility={settings?.name ?? hospital.name} address={settings?.address ?? ""} blur={LOGIN_BLUR} />;
+  return <LoginScreen hospital facility={settings?.name ?? hospital.name} address={settings?.address ?? ""} blur={LOGIN_BLUR} product={PRODUCT} />;
 }

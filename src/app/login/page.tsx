@@ -12,5 +12,5 @@ export default async function LoginPage() {
   const user = await getCurrentUser();
   if (user) redirect(user.mustChangePassword ? "/change-password" : homeFor(user.role));
   // The shared sign-in for every hospital on the platform; each hospital also has its own at /h/<slug>.
-  return <LoginScreen facility={PRODUCT} address="One sign-in for every hospital on the platform. Your account opens your own hospital only." blur={LOGIN_BLUR} />;
+  return <LoginScreen facility={PRODUCT} address="" blur={LOGIN_BLUR} product={PRODUCT} />;
 }

@@ -7,7 +7,7 @@ import { NextResponse, type NextRequest } from "next/server";
  *    page, action and API route — see lib/auth.ts)
  *  - the waiting-room display and health check are public and carry no patient data
  */
-const PUBLIC = ["/login", "/welcome", "/display", "/h", "/api/h", "/api/health"];
+const PUBLIC = ["/login", "/welcome", "/features", "/security", "/pricing", "/display", "/h", "/api/h", "/api/health"];
 const COOKIES = ["__Host-hms_session", "hms_session"];
 
 export function middleware(req: NextRequest) {
@@ -16,6 +16,7 @@ export function middleware(req: NextRequest) {
   const rid = incoming && /^[\w-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
   const headers = new Headers(req.headers);
   headers.set("x-request-id", rid);
+  headers.set("x-pathname", pathname);
 
   const isPublic = PUBLIC.some((p) => pathname === p || pathname.startsWith(p + "/"));
   const signedIn = COOKIES.some((c) => req.cookies.has(c));

@@ -4,13 +4,14 @@ import {
   ScrollText, ShieldCheck, Smartphone, Stethoscope, UserPlus,
 } from "lucide-react";
 import { PRODUCT } from "@/lib/hospitals";
+import { CtaBand, SALES, SiteFooter, SiteHeader } from "@/components/site/chrome";
+import { RoleTour } from "@/components/site/role-tour";
 
 export const metadata = {
   title: { absolute: `${PRODUCT}: the operating system for community hospitals` },
   description: "OPD queues, patient charts, wards, lab, pharmacy and billing in one calm, secure app. Each hospital runs fully on its own.",
 };
 
-const SALES = process.env.NEXT_PUBLIC_SALES_EMAIL;
 
 /** Public landing page. Shown at / to visitors who are not signed in. All sample data is fictional. */
 export default function Welcome() {
@@ -18,25 +19,17 @@ export default function Welcome() {
     <div className="min-h-dvh bg-paper-50 text-ink-900">
       {/* ───────────── Hero */}
       <header className="relative overflow-hidden bg-navy-950 text-white">
-        <div aria-hidden className="pointer-events-none absolute left-1/2 top-[-280px] size-[900px] -translate-x-1/2 rounded-full bg-teal-500/25 blur-[120px]" />
+        <div aria-hidden className="animate-glow pointer-events-none absolute left-1/3 top-[-280px] size-[900px] rounded-full bg-teal-500/25 blur-[120px]" />
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.05)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.05)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_at_top,black_30%,transparent_75%)]" />
 
-        <nav className="relative mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-8" aria-label="Main">
-          <Link href="/" className="flex items-center gap-2.5"><Mark /><span className="text-[17px] font-bold tracking-tight">{PRODUCT}</span></Link>
-          <div className="flex items-center gap-1 text-sm sm:gap-2">
-            <a href="#features" className="hidden rounded-md px-3 py-2 text-white/75 hover:text-white md:inline">Product</a>
-            <a href="#isolation" className="hidden rounded-md px-3 py-2 text-white/75 hover:text-white md:inline">Multi-hospital</a>
-            <a href="#security" className="hidden rounded-md px-3 py-2 text-white/75 hover:text-white md:inline">Security</a>
-            <Link href="/login" className="inline-flex h-9 items-center rounded-md bg-white px-3.5 font-semibold text-navy-950 hover:bg-teal-50">Sign in</Link>
-          </div>
-        </nav>
+        <SiteHeader dark />
 
         <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-10 sm:px-8 sm:pt-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:pb-28">
           <div>
             <p className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-[13px] font-semibold text-teal-100 ring-1 ring-white/15">
-              <span className="size-1.5 rounded-full bg-teal-500" aria-hidden />Built for community hospitals
+              <span className="animate-pulse-dot size-2 rounded-full bg-teal-500" aria-hidden />Built for community hospitals
             </p>
-            <h1 className="mt-5 font-display text-[46px] leading-[0.98] tracking-tight sm:text-[64px] lg:text-[76px]">
+            <h1 className="animate-rise mt-5 font-display text-[46px] leading-[0.98] tracking-tight sm:text-[64px] lg:text-[76px]">
               Your whole hospital, <span className="text-teal-100">one calm screen.</span>
             </h1>
             <p className="mt-5 max-w-lg text-[17px] leading-relaxed text-white/72">
@@ -77,6 +70,15 @@ export default function Welcome() {
         </dl>
       </section>
 
+      {/* ───────────── Modules strip */}
+      <section aria-label="Modules" className="overflow-hidden border-b border-line bg-paper-100 py-4">
+        <div className="animate-marquee flex w-max gap-3">
+          {[...MODULES, ...MODULES].map((m, i) => (
+            <span key={i} aria-hidden={i >= MODULES.length} className="rounded-full bg-paper-50 px-4 py-1.5 text-sm font-semibold text-ink-700 ring-1 ring-line">{m}</span>
+          ))}
+        </div>
+      </section>
+
       {/* ───────────── Features */}
       <section id="features" className="mx-auto max-w-6xl scroll-mt-8 px-4 py-20 sm:px-8 sm:py-28">
         <SectionHead eyebrow="Product" title="Everything a hospital day needs" body="One record per patient, shared by the people treating them, from the front desk to discharge." />
@@ -99,6 +101,14 @@ export default function Welcome() {
             );
           })}
         </ul>
+      </section>
+
+      {/* ───────────── Role tour */}
+      <section className="border-y border-line bg-paper-50">
+        <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8 sm:py-28">
+          <SectionHead eyebrow="For every role" title="Everyone sees exactly their work" body="Seven roles, each with its own home screen. Reception never sees clinical notes; billing never sees diagnoses." />
+          <div className="mt-10"><RoleTour /></div>
+        </div>
       </section>
 
       {/* ───────────── Isolation */}
@@ -142,6 +152,21 @@ export default function Welcome() {
         </ul>
       </section>
 
+      {/* ───────────── FAQ */}
+      <section className="mx-auto max-w-3xl px-4 pb-20 sm:px-8 sm:pb-28">
+        <SectionHead eyebrow="Questions" title="Good to know" center />
+        <div className="mt-10 divide-y divide-line rounded-2xl border border-line bg-paper-50">
+          {FAQ.map(([q, a]) => (
+            <details key={q} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-[16px] font-semibold text-ink-900">
+                {q}<span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-paper-200 text-ink-500 transition-transform group-open:rotate-45">+</span>
+              </summary>
+              <p className="mt-3 text-[15px] leading-relaxed text-ink-500">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       {/* ───────────── How it works */}
       <section className="bg-navy-950 text-white">
         <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8 sm:py-24">
@@ -162,25 +187,11 @@ export default function Welcome() {
               );
             })}
           </ol>
-          <div className="mt-14 flex flex-col items-start justify-between gap-6 rounded-2xl bg-teal-500 p-8 text-navy-950 sm:flex-row sm:items-center">
-            <div>
-              <p className="font-display text-[30px] leading-none">Ready when your hospital is.</p>
-              <p className="mt-2 text-[15px] text-navy-900/80">Already have an account? Use your hospital&apos;s sign-in link, or sign in here.</p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {SALES && <a href={`mailto:${SALES}`} className="inline-flex h-11 items-center rounded-lg bg-navy-950 px-5 font-bold text-white hover:bg-navy-800">Talk to us</a>}
-              <Link href="/login" className="inline-flex h-11 items-center gap-2 rounded-lg bg-white px-5 font-bold text-navy-950 hover:bg-paper-100">Sign in<ArrowRight className="size-4" aria-hidden /></Link>
-            </div>
-          </div>
         </div>
       </section>
 
-      <footer className="bg-navy-950 text-white/55">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-white/10 px-4 py-6 text-sm sm:px-8">
-          <span className="flex items-center gap-2"><Mark small />{PRODUCT}</span>
-          <span>Sample data on this page is fictional.</span>
-        </div>
-      </footer>
+      <CtaBand />
+      <SiteFooter />
     </div>
   );
 }
@@ -195,13 +206,6 @@ function SectionHead({ eyebrow, title, body, center }: { eyebrow: string; title:
   );
 }
 
-function Mark({ small }: { small?: boolean }) {
-  return (
-    <span className={`grid place-items-center rounded-lg bg-teal-500 text-navy-950 shadow-[inset_0_-2px_0_rgba(0,0,0,0.2)] ${small ? "size-6" : "size-8"}`} aria-hidden>
-      <svg viewBox="0 0 24 24" className={small ? "size-4" : "size-5"} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M4 7l4 10 4-8 4 8 4-10" /></svg>
-    </span>
-  );
-}
 
 /** A static, fictional slice of the OPD queue, drawn in HTML so it stays sharp and light. */
 function ProductPreview() {
@@ -269,3 +273,13 @@ function IsolationDiagram() {
     </div>
   );
 }
+
+const MODULES = ["Registration", "OPD tokens", "Appointments", "Patient chart", "Vitals", "Signed notes", "Prescriptions", "Laboratory", "Pharmacy and stock", "Wards and beds", "Admissions", "Discharge", "GST billing", "Receipts", "Audit trail", "Waiting-room display"];
+
+const FAQ: [string, string][] = [
+  ["Do we need to install anything?", "No. It runs in any modern browser on desktops, tablets and phones. Your hospital gets its own sign-in page the day you start."],
+  ["Can other hospitals see our patients?", "No. Every record belongs to one hospital, every query is limited to it automatically, and the database itself refuses records without a hospital. Even the platform owner sees only counts."],
+  ["How do doctors and staff get access?", "Your administrator adds each person with their role. Everyone gets their own login and must set their own password at first sign-in."],
+  ["What happens if we stop?", "Your hospital can be suspended without deleting anything, and your data can be exported for you."],
+  ["Does it handle GST and receipts?", "Yes. Charges post automatically with GST per line, and receipts and invoices print in a clean A4 format."],
+];

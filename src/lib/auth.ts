@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { randomBytes, createHash } from "node:crypto";
 import bcrypt from "bcryptjs";
@@ -141,7 +141,8 @@ export class AuthError extends Error {
 /** For pages: redirect to login when signed out, to the role's home when forbidden. */
 export async function requirePage(cap?: Capability): Promise<SessionUser> {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  // An expired session at the root address shows the product page, like any other visitor.
+  if (!user) redirect((await headers()).get("x-pathname") === "/" ? "/welcome" : "/login");
   // An issued (temporary) password must be replaced before anything else.
   if (user.mustChangePassword) redirect("/change-password");
   // The platform owner works in /platform and never inside a hospital's records.
