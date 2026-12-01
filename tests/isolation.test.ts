@@ -115,3 +115,15 @@ test("platform: new hospital starts empty and separate; suspension blocks sign-i
   await platform.setHospitalStatus(actor, h.id, "ACTIVE", "");
   assert.ok(await verifyCredentials(created.adminEmail, pw));
 });
+
+test("platform usage analytics count one hospital only and carry no records", async () => {
+  const { A, B } = await ids();
+  const u = await platform.hospitalUsage("konkan");
+  assert.ok(u);
+  assert.equal(u.patients, await tenant.run(B, () => prisma.patient.count()));
+  assert.notEqual(u.patients, await tenant.run(A, () => prisma.patient.count()));
+  // Only numbers and labels: no names, phone numbers or MRNs anywhere in the payload.
+  const json = JSON.stringify(u);
+  const someone = await tenant.run(B, () => prisma.patient.findFirstOrThrow());
+  for (const v of [someone.firstName, someone.lastName, someone.mrn, someone.phone]) assert.ok(!json.includes(v), `usage leaks ${v}`);
+});

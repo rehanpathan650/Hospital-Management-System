@@ -97,3 +97,48 @@ export async function resetAdminPassword(actor: SessionUser, userId: string) {
     return { email: u.email, password };
   });
 }
+
+/**
+ * Usage analytics for one hospital, for the platform owner. Aggregates only: counts and per-day
+ * totals. No names, no clinical content, no money. Runs inside that hospital, like the app itself.
+ */
+export async function hospitalUsage(slug: string) {
+  const h = await tenant.platform(() => prisma.hospital.findUnique({ where: { slug }, select: { id: true, slug: true, name: true, status: true, createdAt: true } }));
+  if (!h) return null;
+  return tenant.run(h.id, async () => {
+    const settings = await prisma.facilitySettings.findFirst({ select: { timezone: true, address: true } });
+    const tz = settings?.timezone ?? "Asia/Kolkata";
+    const localDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+    const todayISO = localDay(new Date());
+    const since14 = new Date(`${todayISO}T00:00:00Z`); since14.setUTCDate(since14.getUTCDate() - 13);
+    const d30 = new Date(Date.now() - 30 * 86_400_000), d7 = new Date(Date.now() - 7 * 86_400_000);
+
+    const [patients, newPatients, visits, todayByStatus, beds, inpatients, admissions30, staff, signIns7, lab30, rx30, lastAct] = await Promise.all([
+      prisma.patient.count(),
+      prisma.patient.count({ where: { createdAt: { gte: d30 } } }),
+      prisma.appointment.groupBy({ by: ["date"], where: { date: { gte: since14 }, status: { notIn: ["CANCELLED", "NO_SHOW"] } }, _count: { _all: true } }),
+      prisma.appointment.groupBy({ by: ["status"], where: { date: new Date(`${todayISO}T00:00:00Z`) }, _count: { _all: true } }),
+      prisma.bed.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.admission.count({ where: { status: "ADMITTED" } }),
+      prisma.admission.count({ where: { admittedAt: { gte: d30 } } }),
+      prisma.user.groupBy({ by: ["role"], where: { active: true }, _count: { _all: true } }),
+      prisma.auditLog.count({ where: { action: "LOGIN_SUCCEEDED", createdAt: { gte: d7 } } }),
+      prisma.labOrder.count({ where: { orderedAt: { gte: d30 } } }),
+      prisma.prescription.count({ where: { createdAt: { gte: d30 } } }),
+      prisma.auditLog.findFirst({ orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
+    ]);
+    const byDay = new Map(visits.map((v) => [v.date.toISOString().slice(0, 10), v._count._all]));
+    const days = Array.from({ length: 14 }, (_, i) => { const d = new Date(since14); d.setUTCDate(d.getUTCDate() + i); const k = d.toISOString().slice(0, 10); return { date: k, visits: byDay.get(k) ?? 0 }; });
+    const bedCount = (s?: string) => beds.filter((b) => !s || b.status === s).reduce((n, b) => n + b._count._all, 0);
+    const todayCount = (...s: string[]) => todayByStatus.filter((t) => s.includes(t.status)).reduce((n, t) => n + t._count._all, 0);
+    return {
+      hospital: { ...h, address: settings?.address ?? "" },
+      patients, newPatients, inpatients, admissions30, signIns7, lab30, rx30,
+      lastActivity: lastAct?.createdAt ?? null,
+      days,
+      today: { waiting: todayCount("BOOKED", "CHECKED_IN"), withDoctor: todayCount("IN_CONSULTATION"), done: todayCount("COMPLETED") },
+      beds: { total: bedCount(), occupied: bedCount("OCCUPIED"), available: bedCount("AVAILABLE"), cleaning: bedCount("CLEANING"), out: bedCount("OUT_OF_SERVICE") + bedCount("RESERVED") },
+      staff: staff.map((s) => ({ role: s.role, count: s._count._all })),
+    };
+  });
+}

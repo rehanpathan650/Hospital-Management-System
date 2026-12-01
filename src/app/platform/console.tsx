@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Building2, Check, Copy, KeyRound, Plus, ShieldAlert, ShieldCheck, Users, UserRound, Activity, ExternalLink } from "lucide-react";
+import { BarChart3, Building2, Check, Copy, KeyRound, Plus, ShieldAlert, ShieldCheck, Users, UserRound, Activity, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter } from "@/components/ui/dialog";
 import { Field, FormError, Input, Textarea } from "@/components/ui/form";
@@ -89,7 +89,7 @@ function HospitalCard({ h, origin, onSuspend, onIssued }: { h: Hospital; origin:
       <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <div className="min-w-0 flex-1 basis-64">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="text-lg font-bold text-ink-900">{h.name}</h3>
+            <h3 className="text-lg font-bold text-ink-900"><a href={`/platform/h/${h.slug}`} className="hover:text-teal-700 hover:underline">{h.name}</a></h3>
             {suspended
               ? <span className="inline-flex items-center gap-1 rounded-full bg-alert-bg px-2 py-0.5 text-[12px] font-semibold text-alert"><ShieldAlert className="size-3.5" aria-hidden />Suspended</span>
               : <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[12px] font-semibold text-teal-700"><ShieldCheck className="size-3.5" aria-hidden />Active</span>}
@@ -106,6 +106,7 @@ function HospitalCard({ h, origin, onSuspend, onIssued }: { h: Hospital; origin:
           <div><dt className="text-ink-500">Sign-ins 7d</dt><dd className="text-lg font-bold text-ink-900 tnum">{fmt.format(h.signIns7d)}</dd></div>
         </dl>
         <div className="flex items-center gap-2">
+          <a href={`/platform/h/${h.slug}`} className="inline-flex h-9 items-center gap-1.5 rounded-md bg-navy-900 px-3 text-sm font-semibold text-white hover:bg-navy-700"><BarChart3 className="size-4" aria-hidden />Usage</a>
           {suspended
             ? <Button size="sm" disabled={pending} onClick={() => exec(() => setHospitalStatusAction(h.id, "ACTIVE", ""))}>Reactivate</Button>
             : <Button size="sm" variant="ghost" className="text-alert hover:bg-alert-bg hover:text-alert" onClick={onSuspend}>Suspend</Button>}

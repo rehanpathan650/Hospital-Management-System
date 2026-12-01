@@ -20,7 +20,8 @@
     "postinstall": "prisma generate",
     "vercel-build": "(prisma migrate deploy || (sleep 8 && prisma migrate deploy)) && next build",
     "platform:owner": "tsx scripts/create-platform-owner.ts",
-    "platform:hospital": "tsx scripts/add-hospital.ts"
+    "platform:hospital": "tsx scripts/add-hospital.ts",
+    "platform:populate": "tsx --require ./tests/preload.cjs scripts/populate-hospital.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
