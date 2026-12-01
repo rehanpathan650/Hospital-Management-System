@@ -27,13 +27,13 @@ enough. A custom domain can be added later without code changes.
    connection strings:
    - `DATABASE_URL`: the **pooled** URL used by the app (Neon: the host with `-pooler`; Supabase:
      port 6543 with `?pgbouncer=true`). Add `&connection_limit=5&sslmode=require`.
-   - `DIRECT_URL`: the **direct** URL, used only by migrations.
-2. **Project settings → Environment Variables** (Production): `DATABASE_URL`, `DIRECT_URL`,
+   - `DATABASE_URL_UNPOOLED`: the **direct** URL, used only by migrations.
+2. **Project settings → Environment Variables** (Production): `DATABASE_URL`, `DATABASE_URL_UNPOOLED`,
    `TRUST_PROXY=1` (Vercel sets `X-Forwarded-For`), `APP_VERSION`, and optionally
    `NEXT_PUBLIC_PRODUCT_NAME` and `NEXT_PUBLIC_SALES_EMAIL`. `NODE_ENV` is set by Vercel.
 3. **Build:** Vercel runs `npm run vercel-build`, which applies pending migrations
    (`prisma migrate deploy`) and then builds. `postinstall` generates the Prisma client.
-4. **First sign-in:** from your computer, with `DATABASE_URL`/`DIRECT_URL` pointing at the production
+4. **First sign-in:** from your computer, with `DATABASE_URL`/`DATABASE_URL_UNPOOLED` pointing at the production
    database, run `npm run platform:owner -- you@yourcompany.test "Your Name"`. The temporary password is
    written to `secrets/` on your machine only. Sign in at `https://your-project.vercel.app/login`,
    choose your password, then add hospitals in `/platform`.
@@ -50,7 +50,7 @@ See `.env.example` for the annotated template.
 | Variable | Required | Default | Notes |
 | --- | --- | --- | --- |
 | `DATABASE_URL` | yes | — | Pooled URL for the app. Add `?connection_limit=N&sslmode=require`. Keep `instances × N` below `max_connections` minus admin headroom. |
-| `DIRECT_URL` | yes | — | Direct (unpooled) URL used by migrations. Locally the same as `DATABASE_URL`. |
+| `DATABASE_URL_UNPOOLED` | yes | — | Direct (unpooled) URL used by migrations. Locally the same as `DATABASE_URL`. |
 | `NEXT_PUBLIC_PRODUCT_NAME` | no | `Wardline` | Name on the landing page, platform console and shared sign-in. |
 | `NEXT_PUBLIC_SALES_EMAIL` | no | — | Shows "Book a demo" on the landing page. |
 | `NODE_ENV` | yes | — | Must be `production`. Turns on the `__Host-` cookie prefix, `Secure` cookies and HSTS. |

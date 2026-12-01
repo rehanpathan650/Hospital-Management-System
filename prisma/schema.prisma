@@ -7,7 +7,7 @@ datasource db {
   /// Pooled connection used by the app (on Vercel: the provider's pooler URL, e.g. Neon "-pooler" or Supabase port 6543 with ?pgbouncer=true).
   url       = env("DATABASE_URL")
   /// Direct (unpooled) connection used only by migrations.
-  directUrl = env("DIRECT_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 // ─────────────────────────────────────────── people & access
