@@ -1,0 +1,775 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  /// Pooled connection used by the app (on Vercel: the provider's pooler URL, e.g. Neon "-pooler" or Supabase port 6543 with ?pgbouncer=true).
+  url       = env("DATABASE_URL")
+  /// Direct (unpooled) connection used only by migrations.
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────── people & access
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  RECEPTIONIST
+  DOCTOR
+  NURSE
+  LAB_TECH
+  PHARMACIST
+  BILLING
+}
+
+model User {
+  id                 String     @id @default(cuid())
+  hospitalId         String?
+  hospital           Hospital?  @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  email              String     @unique
+  name               String
+  passwordHash       String
+  role               Role
+  active             Boolean    @default(true)
+  /// Set when a password is issued by the system or an admin; the user must choose their own before doing anything else.
+  mustChangePassword Boolean    @default(false)
+  passwordChangedAt  DateTime?
+  createdAt          DateTime   @default(now())
+  sessions           Session[]
+  doctor             Doctor?
+  auditLogs          AuditLog[]
+
+  @@index([hospitalId])
+}
+
+model Session {
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  /// Updated (throttled) on use; sessions idle longer than SESSION_IDLE_MINUTES are rejected.
+  lastSeenAt DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Sliding-window login throttle shared by all app instances (keyed by email and by client IP).
+model LoginThrottle {
+  key         String    @id
+  failures    Int       @default(0)
+  windowStart DateTime  @default(now())
+  lockedUntil DateTime?
+}
+
+model FacilitySettings {
+  id             Int      @id @default(autoincrement())
+  hospitalId     String   @unique @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital       Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  name           String   @default("Sahyadri Community Hospital")
+  address        String   @default("")
+  phone          String   @default("")
+  email          String   @default("")
+  gstin          String   @default("")
+  registrationNo String   @default("")
+  timezone       String   @default("Asia/Kolkata")
+  currency       String   @default("INR")
+  mrnPrefix      String   @default("SCH")
+  mrnCounter     Int      @default(100000)
+  invoicePrefix  String   @default("INV")
+  invoiceCounter Int      @default(5000)
+  receiptPrefix  String   @default("RCP")
+  receiptCounter Int      @default(8000)
+}
+
+// ─────────────────────────────────────────── OPD
+
+model Department {
+  id         String   @id @default(cuid())
+  hospitalId String   @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  code       String
+  name       String
+  doctors    Doctor[]
+
+  @@unique([hospitalId, code])
+  @@index([hospitalId])
+}
+
+model Doctor {
+  id              String           @id @default(cuid())
+  hospitalId      String           @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital        Hospital         @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  userId          String           @unique
+  user            User             @relation(fields: [userId], references: [id])
+  departmentId    String
+  department      Department       @relation(fields: [departmentId], references: [id])
+  qualification   String           @default("")
+  room            String           @default("")
+  /// Consultation fee in paise
+  consultationFee Int
+  slotMinutes     Int              @default(15)
+  schedules       DoctorSchedule[]
+  appointments    Appointment[]
+  encounters      Encounter[]
+  admissions      Admission[]
+
+  @@index([hospitalId])
+}
+
+/// Weekly OPD session: weekday 0=Sunday … 6=Saturday, times "HH:MM" local.
+model DoctorSchedule {
+  id         String   @id @default(cuid())
+  hospitalId String   @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  doctorId   String
+  doctor     Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  weekday    Int
+  startTime  String
+  endTime    String
+
+  @@index([hospitalId])
+}
+
+enum Sex {
+  FEMALE
+  MALE
+  OTHER
+}
+
+model Patient {
+  id                String         @id @default(cuid())
+  hospitalId        String         @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital          Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  mrn               String
+  firstName         String
+  lastName          String
+  dob               DateTime       @db.Date
+  sex               Sex
+  phone             String
+  email             String?
+  address           String?
+  bloodGroup        String?
+  /// Recorded allergies; empty list with allergiesReviewed=true means "No known allergies"
+  allergies         String[]
+  allergiesReviewed Boolean        @default(false)
+  emergencyName     String?
+  emergencyPhone    String?
+  createdAt         DateTime       @default(now())
+  appointments      Appointment[]
+  encounters        Encounter[]
+  vitals            Vitals[]
+  prescriptions     Prescription[]
+  labOrders         LabOrder[]
+  invoices          Invoice[]
+  admissions        Admission[]
+
+  @@unique([hospitalId, mrn])
+  @@index([phone])
+  @@index([lastName, firstName])
+  @@index([createdAt(sort: Desc), id])
+  @@index([dob])
+  @@index([hospitalId])
+}
+
+enum AppointmentType {
+  SCHEDULED
+  WALK_IN
+}
+
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Appointment {
+  id           String            @id @default(cuid())
+  hospitalId   String            @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital     Hospital          @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  patientId    String
+  patient      Patient           @relation(fields: [patientId], references: [id])
+  doctorId     String
+  doctor       Doctor            @relation(fields: [doctorId], references: [id])
+  /// Local calendar date of the visit
+  date         DateTime          @db.Date
+  /// "HH:MM" slot start for scheduled visits; null for walk-ins
+  slotTime     String?
+  /// Queue token, unique per doctor per day; assigned at booking or walk-in
+  token        Int
+  type         AppointmentType
+  status       AppointmentStatus @default(BOOKED)
+  reason       String            @default("")
+  checkedInAt  DateTime?
+  calledAt     DateTime?
+  completedAt  DateTime?
+  cancelReason String?
+  createdAt    DateTime          @default(now())
+  encounter    Encounter?
+
+  @@index([date, doctorId])
+  @@index([patientId, date])
+  @@index([hospitalId])
+}
+
+enum EncounterType {
+  OPD
+  IPD
+}
+
+enum EncounterStatus {
+  OPEN
+  CLOSED
+}
+
+model Encounter {
+  id            String          @id @default(cuid())
+  hospitalId    String          @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital      Hospital        @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  patientId     String
+  patient       Patient         @relation(fields: [patientId], references: [id])
+  doctorId      String
+  doctor        Doctor          @relation(fields: [doctorId], references: [id])
+  appointmentId String?         @unique
+  appointment   Appointment?    @relation(fields: [appointmentId], references: [id])
+  admissionId   String?         @unique
+  admission     Admission?      @relation(fields: [admissionId], references: [id])
+  type          EncounterType
+  status        EncounterStatus @default(OPEN)
+  startedAt     DateTime        @default(now())
+  closedAt      DateTime?
+  followUpDate  DateTime?       @db.Date
+  followUpNotes String          @default("")
+  vitals        Vitals[]
+  note          ClinicalNote?
+  prescriptions Prescription[]
+  labOrders     LabOrder[]
+  invoice       Invoice?
+
+  @@index([patientId, startedAt])
+  @@index([hospitalId])
+}
+
+model Vitals {
+  id           String     @id @default(cuid())
+  hospitalId   String     @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital     Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  patientId    String
+  patient      Patient    @relation(fields: [patientId], references: [id])
+  encounterId  String?
+  encounter    Encounter? @relation(fields: [encounterId], references: [id])
+  recordedById String
+  recordedAt   DateTime   @default(now())
+  /// Temperature in tenths of °C (e.g. 371 = 37.1 °C)
+  tempDeciC    Int?
+  pulse        Int?
+  bpSystolic   Int?
+  bpDiastolic  Int?
+  respRate     Int?
+  spo2         Int?
+  /// Weight in grams
+  weightG      Int?
+  heightCm     Int?
+
+  @@index([hospitalId])
+}
+
+enum NoteStatus {
+  DRAFT
+  SIGNED
+}
+
+model ClinicalNote {
+  id          String          @id @default(cuid())
+  hospitalId  String          @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital    Hospital        @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  encounterId String          @unique
+  encounter   Encounter       @relation(fields: [encounterId], references: [id])
+  authorId    String
+  status      NoteStatus      @default(DRAFT)
+  complaint   String          @default("")
+  history     String          @default("")
+  examination String          @default("")
+  diagnosis   String          @default("")
+  plan        String          @default("")
+  signedAt    DateTime?
+  signedById  String?
+  version     Int             @default(1)
+  updatedAt   DateTime        @updatedAt
+  createdAt   DateTime        @default(now())
+  amendments  NoteAmendment[]
+
+  @@index([hospitalId])
+}
+
+model NoteAmendment {
+  id         String       @id @default(cuid())
+  hospitalId String       @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  noteId     String
+  note       ClinicalNote @relation(fields: [noteId], references: [id])
+  authorId   String
+  reason     String
+  /// Snapshot of the signed content before this amendment
+  previous   Json
+  createdAt  DateTime     @default(now())
+
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────── pharmacy
+
+model Drug {
+  id         String             @id @default(cuid())
+  hospitalId String             @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital           @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  name       String
+  form       String
+  strength   String
+  /// Price per unit in paise
+  unitPrice  Int
+  taxBps     Int                @default(500)
+  batches    DrugBatch[]
+  items      PrescriptionItem[]
+
+  @@unique([hospitalId, name, strength, form])
+  @@index([hospitalId])
+}
+
+model DrugBatch {
+  id         String         @id @default(cuid())
+  hospitalId String         @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  drugId     String
+  drug       Drug           @relation(fields: [drugId], references: [id])
+  batchNo    String
+  expiry     DateTime       @db.Date
+  /// Units on hand; a CHECK constraint keeps this ≥ 0
+  quantity   Int
+  createdAt  DateTime       @default(now())
+  dispenses  DispenseLine[]
+
+  @@unique([drugId, batchNo])
+  @@index([hospitalId])
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  AUTHORIZED
+  DISPENSED
+  CANCELLED
+}
+
+model Prescription {
+  id           String             @id @default(cuid())
+  hospitalId   String             @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital     Hospital           @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  encounterId  String
+  encounter    Encounter          @relation(fields: [encounterId], references: [id])
+  patientId    String
+  patient      Patient            @relation(fields: [patientId], references: [id])
+  prescriberId String
+  status       PrescriptionStatus @default(DRAFT)
+  authorizedAt DateTime?
+  createdAt    DateTime           @default(now())
+  items        PrescriptionItem[]
+  dispensation Dispensation?
+
+  @@index([patientId])
+  @@index([hospitalId])
+}
+
+model PrescriptionItem {
+  id             String       @id @default(cuid())
+  hospitalId     String       @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital       Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  prescriptionId String
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  drugId         String
+  drug           Drug         @relation(fields: [drugId], references: [id])
+  dose           String
+  frequency      String
+  durationDays   Int
+  quantity       Int
+  instructions   String       @default("")
+
+  @@index([hospitalId])
+}
+
+/// One dispensation per prescription (unique) prevents duplicate dispensing.
+model Dispensation {
+  id             String         @id @default(cuid())
+  hospitalId     String         @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital       Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  prescriptionId String         @unique
+  prescription   Prescription   @relation(fields: [prescriptionId], references: [id])
+  requestKey     String?        @unique
+  dispensedById  String
+  createdAt      DateTime       @default(now())
+  lines          DispenseLine[]
+
+  @@index([hospitalId])
+}
+
+model DispenseLine {
+  id             String       @id @default(cuid())
+  hospitalId     String       @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital       Hospital     @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  dispensationId String
+  dispensation   Dispensation @relation(fields: [dispensationId], references: [id], onDelete: Cascade)
+  itemId         String
+  batchId        String
+  batch          DrugBatch    @relation(fields: [batchId], references: [id])
+  quantity       Int
+
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────── lab
+
+model LabTest {
+  id         String     @id @default(cuid())
+  hospitalId String     @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  code       String
+  name       String
+  sampleType String
+  unit       String
+  refRange   String
+  /// Price in paise
+  price      Int
+  orders     LabOrder[]
+
+  @@unique([hospitalId, code])
+  @@index([hospitalId])
+}
+
+enum LabStatus {
+  ORDERED
+  SAMPLE_COLLECTED
+  PROCESSING
+  VERIFIED
+  CANCELLED
+}
+
+model LabOrder {
+  id                String    @id @default(cuid())
+  hospitalId        String    @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital          Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  encounterId       String
+  encounter         Encounter @relation(fields: [encounterId], references: [id])
+  patientId         String
+  patient           Patient   @relation(fields: [patientId], references: [id])
+  testId            String
+  test              LabTest   @relation(fields: [testId], references: [id])
+  orderedById       String
+  priority          String    @default("Routine")
+  status            LabStatus @default(ORDERED)
+  orderedAt         DateTime  @default(now())
+  collectedAt       DateTime?
+  collectedById     String?
+  processingAt      DateTime?
+  resultValue       String?
+  resultUnit        String?
+  refRange          String?
+  flag              String?
+  resultNote        String?
+  resultEnteredById String?
+  resultEnteredAt   DateTime?
+  verifiedAt        DateTime?
+  verifiedById      String?
+
+  @@index([status])
+  @@index([patientId])
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────── inpatient
+
+model Ward {
+  id         String     @id @default(cuid())
+  hospitalId String     @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  code       String
+  name       String
+  floor      Int
+  /// Daily bed charge in paise
+  dailyRate  Int
+  rooms      WardRoom[]
+
+  @@unique([hospitalId, code])
+  @@index([hospitalId])
+}
+
+model WardRoom {
+  id         String   @id @default(cuid())
+  hospitalId String   @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital   Hospital @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  wardId     String
+  ward       Ward     @relation(fields: [wardId], references: [id])
+  number     String
+  beds       Bed[]
+
+  @@unique([wardId, number])
+  @@index([hospitalId])
+}
+
+enum BedStatus {
+  AVAILABLE
+  RESERVED
+  OCCUPIED
+  CLEANING
+  OUT_OF_SERVICE
+}
+
+model Bed {
+  id          String          @id @default(cuid())
+  hospitalId  String          @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital    Hospital        @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  roomId      String
+  room        WardRoom        @relation(fields: [roomId], references: [id])
+  label       String
+  status      BedStatus       @default(AVAILABLE)
+  statusNote  String?
+  statusAt    DateTime        @default(now())
+  assignments BedAssignment[]
+  tasks       HandoffTask[]
+
+  @@unique([hospitalId, label])
+  @@index([hospitalId])
+}
+
+enum AdmissionStatus {
+  ADMITTED
+  DISCHARGED
+}
+
+model Admission {
+  id               String          @id @default(cuid())
+  hospitalId       String          @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital         Hospital        @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  patientId        String
+  patient          Patient         @relation(fields: [patientId], references: [id])
+  doctorId         String
+  doctor           Doctor          @relation(fields: [doctorId], references: [id])
+  status           AdmissionStatus @default(ADMITTED)
+  reason           String
+  admittedAt       DateTime        @default(now())
+  dischargedAt     DateTime?
+  dischargeSummary String?
+  assignments      BedAssignment[]
+  encounter        Encounter?
+  tasks            HandoffTask[]
+
+  @@index([hospitalId])
+}
+
+/// Active assignment has endedAt = null. Partial unique indexes stop a bed (or an admission) having two active assignments.
+model BedAssignment {
+  id           String    @id @default(cuid())
+  hospitalId   String    @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital     Hospital  @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  admissionId  String
+  admission    Admission @relation(fields: [admissionId], references: [id])
+  bedId        String
+  bed          Bed       @relation(fields: [bedId], references: [id])
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  endReason    String?
+  assignedById String
+  /// Idempotency key of the admit/transfer request that created this assignment.
+  requestKey   String?   @unique
+
+  @@index([bedId])
+  @@index([hospitalId])
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+model HandoffTask {
+  id          String     @id @default(cuid())
+  hospitalId  String     @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital    Hospital   @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  bedId       String?
+  bed         Bed?       @relation(fields: [bedId], references: [id])
+  admissionId String?
+  admission   Admission? @relation(fields: [admissionId], references: [id])
+  kind        String
+  detail      String     @default("")
+  status      TaskStatus @default(OPEN)
+  createdAt   DateTime   @default(now())
+  doneAt      DateTime?
+  doneById    String?
+
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────── billing
+
+enum InvoiceStatus {
+  OPEN
+  PAID
+  VOID
+}
+
+enum ChargeCategory {
+  CONSULTATION
+  LAB
+  PHARMACY
+  BED
+  PROCEDURE
+  ADJUSTMENT
+}
+
+model Invoice {
+  id          String        @id @default(cuid())
+  hospitalId  String        @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital    Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  number      String
+  patientId   String
+  patient     Patient       @relation(fields: [patientId], references: [id])
+  encounterId String?       @unique
+  encounter   Encounter?    @relation(fields: [encounterId], references: [id])
+  status      InvoiceStatus @default(OPEN)
+  createdAt   DateTime      @default(now())
+  lines       InvoiceLine[]
+  payments    Payment[]
+
+  @@unique([hospitalId, number])
+  @@index([patientId])
+  @@index([hospitalId])
+}
+
+model InvoiceLine {
+  id          String         @id @default(cuid())
+  hospitalId  String         @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital    Hospital       @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  invoiceId   String
+  invoice     Invoice        @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  category    ChargeCategory
+  description String
+  quantity    Int            @default(1)
+  /// Unit price in paise (negative for adjustments/discounts)
+  unitPrice   Int
+  taxBps      Int            @default(0)
+  /// quantity × unitPrice, paise
+  amount      Int
+  taxAmount   Int            @default(0)
+  /// Origin of an automatic charge ("appointment:<id>", "lab:<id>", "dispense:<id>", "bed:<assignmentId>"); unique stops double-billing.
+  sourceKey   String?        @unique
+  void        Boolean        @default(false)
+  reason      String?
+  createdById String?
+  createdAt   DateTime       @default(now())
+
+  @@index([hospitalId])
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK_TRANSFER
+  INSURANCE
+}
+
+enum PaymentKind {
+  PAYMENT
+  REFUND
+}
+
+model Payment {
+  id             String        @id @default(cuid())
+  hospitalId     String        @default(dbgenerated("current_setting('app.hospital_id')"))
+  hospital       Hospital      @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  invoiceId      String
+  invoice        Invoice       @relation(fields: [invoiceId], references: [id])
+  kind           PaymentKind   @default(PAYMENT)
+  method         PaymentMethod
+  /// Always positive, paise
+  amount         Int
+  reference      String?
+  reason         String?
+  receiptNumber  String
+  /// Client-generated key: a retried submission returns the original payment instead of charging twice.
+  idempotencyKey String?       @unique
+  receivedById   String
+  createdAt      DateTime      @default(now())
+
+  @@unique([hospitalId, receiptNumber])
+  @@index([hospitalId])
+}
+
+// ─────────────────────────────────────────── audit
+
+model AuditLog {
+  id         String    @id @default(cuid())
+  hospitalId String?
+  hospital   Hospital? @relation(fields: [hospitalId], references: [id], onDelete: Restrict)
+  userId     String?
+  user       User?     @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  reason     String?
+  /// success | denied | failed
+  outcome    String    @default("success")
+  details    Json?
+  createdAt  DateTime  @default(now())
+
+  @@index([entityType, entityId])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@index([hospitalId])
+}
+
+/// A customer hospital (tenant). Every clinical, operational and billing record belongs to exactly one.
+model Hospital {
+  id                String             @id @default(cuid())
+  /// URL name used in /h/<slug> sign-in links; lowercase letters, digits and dashes.
+  slug              String             @unique
+  name              String
+  status            HospitalStatus     @default(ACTIVE)
+  createdAt         DateTime           @default(now())
+  settings          FacilitySettings?
+  departments       Department[]
+  doctors           Doctor[]
+  doctorSchedules   DoctorSchedule[]
+  patients          Patient[]
+  appointments      Appointment[]
+  encounters        Encounter[]
+  vitalss           Vitals[]
+  clinicalNotes     ClinicalNote[]
+  noteAmendments    NoteAmendment[]
+  drugs             Drug[]
+  drugBatchs        DrugBatch[]
+  prescriptions     Prescription[]
+  prescriptionItems PrescriptionItem[]
+  dispensations     Dispensation[]
+  dispenseLines     DispenseLine[]
+  labTests          LabTest[]
+  labOrders         LabOrder[]
+  wards             Ward[]
+  wardRooms         WardRoom[]
+  beds              Bed[]
+  admissions        Admission[]
+  bedAssignments    BedAssignment[]
+  handoffTasks      HandoffTask[]
+  invoices          Invoice[]
+  invoiceLines      InvoiceLine[]
+  payments          Payment[]
+  users             User[]
+  auditLogs         AuditLog[]
+}
+
+enum HospitalStatus {
+  ACTIVE
+  SUSPENDED
+}

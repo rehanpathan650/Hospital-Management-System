@@ -1,0 +1,17 @@
+node_modules
+.next
+.env
+*.tsbuildinfo
+next-env.d.ts
+
+# Issued staff credentials and any other local secrets: never commit
+secrets/
+*.local.txt
+.env.*
+!.env.example
+
+# Superdesign working files
+.superdesign/
+
+# Local tool settings
+.claude/

@@ -1,0 +1,264 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  FRONT_DESK
+  HOUSEKEEPING
+}
+
+enum ReservationStatus {
+  TENTATIVE
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+enum HousekeepingStatus {
+  CLEAN
+  DIRTY
+  IN_PROGRESS
+  INSPECTED
+}
+
+enum ChargeType {
+  ROOM
+  ADDON
+  DISCOUNT
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CARD_TERMINAL
+}
+
+enum PaymentKind {
+  PAYMENT
+  REFUND
+}
+
+enum TaskStatus {
+  PENDING
+  IN_PROGRESS
+  DONE
+}
+
+enum TaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  name         String
+  passwordHash String
+  role         Role
+  active       Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  sessions     Session[]
+  auditLogs    AuditLog[]
+}
+
+model Session {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model HotelSettings {
+  id               Int    @id @default(1)
+  name             String @default("The Banyan House")
+  address          String @default("")
+  phone            String @default("")
+  email            String @default("")
+  gstin            String @default("")
+  currency         String @default("INR")
+  timezone         String @default("Asia/Kolkata")
+  checkInTime      String @default("14:00")
+  checkOutTime     String @default("11:00")
+  /// Room tax (basis points) when the nightly rate is at or below the threshold
+  roomTaxLowBps    Int    @default(500)
+  /// Room tax (basis points) when the nightly rate is above the threshold
+  roomTaxHighBps   Int    @default(1800)
+  /// Threshold in paise
+  roomTaxThreshold Int    @default(750000)
+  addonTaxBps      Int    @default(1800)
+  invoicePrefix    String @default("BH")
+  invoiceCounter   Int    @default(1000)
+}
+
+model RoomType {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  name         String
+  description  String        @default("")
+  capacity     Int
+  /// Nightly base rate in paise
+  baseRate     Int
+  amenities    String[]
+  rooms        Room[]
+  reservations Reservation[]
+}
+
+model Room {
+  id                 String             @id @default(cuid())
+  number             String             @unique
+  floor              Int
+  roomTypeId         String
+  roomType           RoomType           @relation(fields: [roomTypeId], references: [id])
+  housekeepingStatus HousekeepingStatus @default(CLEAN)
+  notes              String             @default("")
+  active             Boolean            @default(true)
+  reservations       Reservation[]
+  tasks              HousekeepingTask[]
+  maintenanceBlocks  MaintenanceBlock[]
+}
+
+/// Out-of-order block. [startDate, endDate) — a DB trigger rejects overlaps with active reservations.
+model MaintenanceBlock {
+  id        String   @id @default(cuid())
+  roomId    String
+  room      Room     @relation(fields: [roomId], references: [id])
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  reason    String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model Guest {
+  id           String        @id @default(cuid())
+  firstName    String
+  lastName     String
+  phone        String
+  email        String?
+  idType       String?
+  idNumber     String?
+  address      String?
+  nationality  String        @default("Indian")
+  notes        String        @default("")
+  vip          Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  reservations Reservation[]
+
+  @@index([phone])
+  @@index([lastName, firstName])
+}
+
+model Reservation {
+  id              String             @id @default(cuid())
+  code            String             @unique
+  guestId         String
+  guest           Guest              @relation(fields: [guestId], references: [id])
+  roomTypeId      String
+  roomType        RoomType           @relation(fields: [roomTypeId], references: [id])
+  roomId          String?
+  room            Room?              @relation(fields: [roomId], references: [id])
+  /// Arrival date (inclusive)
+  checkIn         DateTime           @db.Date
+  /// Departure date (exclusive)
+  checkOut        DateTime           @db.Date
+  adults          Int                @default(1)
+  children        Int                @default(0)
+  /// Agreed nightly rate in paise
+  rate            Int
+  status          ReservationStatus  @default(CONFIRMED)
+  source          String             @default("Direct")
+  isWalkIn        Boolean            @default(false)
+  arrivalTime     String?
+  notes           String             @default("")
+  checkedInAt     DateTime?
+  checkedOutAt    DateTime?
+  cancelledAt     DateTime?
+  cancelReason    String?
+  balanceOverride String?
+  invoiceNumber   String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+  charges         Charge[]
+  payments        Payment[]
+  tasks           HousekeepingTask[]
+
+  @@index([checkIn])
+  @@index([checkOut])
+  @@index([status])
+}
+
+model Charge {
+  id            String      @id @default(cuid())
+  reservationId String
+  reservation   Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  type          ChargeType
+  description   String
+  /// Pre-tax amount in paise (negative for discounts)
+  amount        Int
+  taxBps        Int         @default(0)
+  /// Tax in paise
+  taxAmount     Int         @default(0)
+  serviceDate   DateTime    @db.Date
+  void          Boolean     @default(false)
+  createdById   String?
+  createdAt     DateTime    @default(now())
+}
+
+model Payment {
+  id            String        @id @default(cuid())
+  reservationId String
+  reservation   Reservation   @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  kind          PaymentKind   @default(PAYMENT)
+  method        PaymentMethod
+  /// Always positive, in paise
+  amount        Int
+  /// External reference only (UPI txn id, terminal slip no.). Never card data.
+  reference     String?
+  note          String?
+  receivedById  String?
+  createdAt     DateTime      @default(now())
+}
+
+model HousekeepingTask {
+  id            String       @id @default(cuid())
+  roomId        String
+  room          Room         @relation(fields: [roomId], references: [id])
+  reservationId String?
+  reservation   Reservation? @relation(fields: [reservationId], references: [id])
+  type          String       @default("Checkout clean")
+  priority      TaskPriority @default(NORMAL)
+  status        TaskStatus   @default(PENDING)
+  notes         String       @default("")
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime     @default(now())
+
+  @@index([status])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id])
+  action     String
+  entityType String
+  entityId   String
+  reason     String?
+  details    Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
